@@ -33,7 +33,10 @@
   .top-in { max-width: 1040px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .logo { font-weight: 800; font-size: 22px; color: var(--brand); letter-spacing: -.02em; display: flex; align-items: center; gap: 6px; }
   .logo b { color: var(--sun); }
-  nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+  .logo { margin-right: auto; }
+  /* le menu occupe sa propre ligne : aucun bouton n'est coupé, quel que soit le rôle (4 ou 5 onglets) */
+  nav { display: flex; gap: 4px; order: 5; flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
   nav button { border: 0; background: transparent; padding: 8px 14px; border-radius: 999px; color: var(--muted); font-weight: 600; white-space: nowrap; }
   nav button:hover { background: var(--brand-soft); }
   nav button.on { background: var(--brand-soft); color: var(--brand); }

@@ -2,8 +2,9 @@
 # Usage (dans le dossier blasa) :   .\start.ps1            demarre
 #                                   .\start.ps1 -Reset     remet les donnees de demo a zero puis demarre
 #                                   .\start.ps1 -Open      API ouverte, sans connexion (pour la collection Postman)
+#                                   .\start.ps1 -Https     en HTTPS : https://localhost:8443 (cree le certificat au premier lancement)
 # Par defaut la connexion est OBLIGATOIRE (AUTH_ENABLED=true) : comptes de demo dans le README, mot de passe blasa2026.
-param([switch]$Reset, [switch]$Open)
+param([switch]$Reset, [switch]$Open, [switch]$Https)
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -27,6 +28,19 @@ if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
 # --- Connexion obligatoire (JWT), sauf avec -Open
 if ($Open) { Remove-Item Env:AUTH_ENABLED -ErrorAction SilentlyContinue }
 elseif (-not $env:AUTH_ENABLED) { $env:AUTH_ENABLED = "true" }
+
+# --- HTTPS (-Https) : cree le certificat auto-signe blasa.p12 s'il n'existe pas, puis active HTTPS
+if ($Https) {
+    $env:HTTPS_ENABLED = "true"
+    $p12 = if ($env:KEYSTORE_PATH) { $env:KEYSTORE_PATH } else { "$PSScriptRoot\blasa.p12" }
+    if (-not (Test-Path $p12)) {
+        Write-Host "Creation du certificat auto-signe ($p12)..." -ForegroundColor Cyan
+        $storePw = if ($env:KEYSTORE_PASSWORD) { $env:KEYSTORE_PASSWORD } else { "changeit" }
+        & "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -alias blasa -keyalg RSA -keysize 2048 -validity 365 -storetype PKCS12 -keystore $p12 -storepass $storePw -dname "CN=localhost" -ext "SAN=dns:localhost,ip:127.0.0.1"
+        if ($LASTEXITCODE -ne 0) { throw "keytool a echoue : le certificat n'a pas ete cree." }
+    }
+    $env:KEYSTORE_PATH = $p12
+}
 
 # --- Redis dans Docker
 Write-Host "1/3 Redis (Docker)..." -ForegroundColor Cyan
