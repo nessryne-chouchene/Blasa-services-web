@@ -1,44 +1,15 @@
 {
   "info": {
     "name": "Blasa - API REST (Services Web)",
-    "description": "Lancer le dossier avec le Collection Runner, dans l'ordre. Serveur : http://localhost:8080",
+    "description": "Lancer le dossier avec le Collection Runner, dans l'ordre (tout le dossier, pas une requete seule). Serveur : http://localhost:8080\n\nFonctionne dans les DEUX modes : connexion obligatoire (.\\start.ps1) ou API ouverte (.\\start.ps1 -Open). Le dossier 1 cree un passager et un conducteur et recupere leurs jetons JWT ; chaque requete utilise le bon jeton. Les requetes du dossier 6 marquees (connexion active) sont ignorees quand l'API est ouverte.\n\nHTTPS : changer la variable baseUrl en https://localhost:8443/api et desactiver 'SSL certificate verification' dans les parametres de Postman (certificat auto-signe).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "pm.collectionVariables.set(\"departureAt\", Math.floor(Date.now() / 1000) + 172800);"
-        ]
-      }
-    }
-  ],
-  "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:8080/api"
-    },
-    {
-      "key": "userId",
-      "value": ""
-    },
-    {
-      "key": "rideId",
-      "value": ""
-    },
-    {
-      "key": "departureAt",
-      "value": ""
-    }
-  ],
   "item": [
     {
       "name": "1. Utilisateurs (les 5 verbes)",
       "item": [
         {
-          "name": "POST creer un utilisateur -> 201",
+          "name": "POST creer un utilisateur (passager) -> 201",
           "request": {
             "method": "POST",
             "header": [
@@ -56,9 +27,72 @@
                 "users"
               ]
             },
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Lina\",\n  \"email\": \"lina@mail.tn\",\n  \"city\": \"Sfax\"\n}",
+              "raw": "{\n  \"name\": \"Lina\",\n  \"email\": \"{{passengerEmail}}\",\n  \"city\": \"Sfax\",\n  \"password\": \"{{pwd}}\",\n  \"role\": \"PASSENGER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"runId\", String(Date.now()));",
+                  "pm.collectionVariables.set(\"passengerEmail\", \"lina\" + pm.collectionVariables.get(\"runId\") + \"@mail.tn\");",
+                  "pm.collectionVariables.set(\"driverEmail\", \"karim\" + pm.collectionVariables.get(\"runId\") + \"@mail.tn\");",
+                  "pm.collectionVariables.set(\"pwd\", \"motdepasse123\");",
+                  "pm.collectionVariables.set(\"authMode\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 201 attendu\", function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set(\"userId\", pm.response.json().id);",
+                  "pm.test(\"Le role est enregistre\", function () { pm.expect(pm.response.json().role).to.equal(\"PASSENGER\"); });",
+                  "pm.test(\"Le mot de passe n'est jamais renvoye\", function () { pm.expect(pm.response.json()).to.not.have.property(\"password\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST creer un conducteur -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Karim\",\n  \"email\": \"{{driverEmail}}\",\n  \"city\": \"Sfax\",\n  \"password\": \"{{pwd}}\",\n  \"role\": \"DRIVER\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -73,7 +107,103 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Code 201 attendu\", function () { pm.response.to.have.status(201); });",
-                  "pm.collectionVariables.set(\"userId\", pm.response.json().id);"
+                  "pm.collectionVariables.set(\"driverId\", pm.response.json().id);",
+                  "pm.test(\"Le role est enregistre\", function () { pm.expect(pm.response.json().role).to.equal(\"DRIVER\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST connexion du passager -> 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{passengerEmail}}\",\n  \"password\": \"{{pwd}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"tokenP\", pm.response.json().token);",
+                  "pm.test(\"Un jeton JWT est renvoye\", function () { pm.expect(pm.response.json().token).to.be.a(\"string\"); pm.expect(pm.response.json().token.split(\".\").length).to.equal(3); });",
+                  "pm.test(\"Le role est renvoye\", function () { pm.expect(pm.response.json().role).to.equal(\"PASSENGER\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST connexion du conducteur -> 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{driverEmail}}\",\n  \"password\": \"{{pwd}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"tokenD\", pm.response.json().token);",
+                  "pm.test(\"Le role est renvoye\", function () { pm.expect(pm.response.json().role).to.equal(\"DRIVER\"); });"
                 ]
               }
             }
@@ -92,6 +222,16 @@
               "path": [
                 "users",
                 "{{userId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             }
           },
@@ -127,9 +267,19 @@
                 "{{userId}}"
               ]
             },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Lina B.\",\n  \"email\": \"lina.b@mail.tn\",\n  \"city\": \"Sousse\"\n}",
+              "raw": "{\n  \"name\": \"Lina B.\",\n  \"email\": \"{{passengerEmail}}\",\n  \"city\": \"Sousse\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -167,6 +317,16 @@
               "path": [
                 "users",
                 "{{userId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             },
             "body": {
@@ -210,6 +370,9 @@
                 "users"
               ]
             },
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Sans email\"\n}",
@@ -245,6 +408,16 @@
               "path": [
                 "users",
                 "99999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             }
           },
@@ -284,9 +457,19 @@
                 "rides"
               ]
             },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenD}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"driverId\": 2,\n  \"origin\": \"Sfax\",\n  \"destination\": \"Tunis\",\n  \"departureAt\": {{departureAt}},\n  \"seats\": 1,\n  \"price\": 14\n}",
+              "raw": "{\n  \"driverId\": {{driverId}},\n  \"origin\": \"Sfax\",\n  \"destination\": \"Tunis\",\n  \"departureAt\": {{departureAt}},\n  \"seats\": 1,\n  \"price\": 14\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -330,6 +513,16 @@
                   "value": "tunis"
                 }
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -371,6 +564,16 @@
                   "value": "50"
                 }
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -398,6 +601,16 @@
               "path": [
                 "rides",
                 "{{rideId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             }
           },
@@ -431,6 +644,16 @@
               "path": [
                 "rides",
                 "{{rideId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenD}}",
+                  "type": "string"
+                }
               ]
             },
             "body": {
@@ -475,6 +698,16 @@
                 "{{rideId}}"
               ]
             },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenD}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"price\": 16\n}",
@@ -515,6 +748,16 @@
               "path": [
                 "rides",
                 "{{rideId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenD}}",
+                  "type": "string"
+                }
               ]
             },
             "body": {
@@ -565,6 +808,16 @@
                 "bookings"
               ]
             },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"userId\": {{userId}}\n}",
@@ -581,7 +834,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Code 201 attendu\", function () { pm.response.to.have.status(201); });"
+                  "pm.test(\"Code 201 attendu\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Une place est retiree\", function () { pm.expect(pm.response.json().seatsLeft).to.equal(1); });"
                 ]
               }
             }
@@ -606,6 +860,16 @@
                 "rides",
                 "{{rideId}}",
                 "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             },
             "body": {
@@ -646,6 +910,16 @@
                 "bookings",
                 "{{userId}}"
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -675,6 +949,16 @@
                 "{{rideId}}",
                 "bookings",
                 "{{userId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             }
           },
@@ -706,14 +990,24 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/users/2/ratings",
+              "raw": "{{baseUrl}}/users/{{driverId}}/ratings",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "users",
-                "2",
+                "{{driverId}}",
                 "ratings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             },
             "body": {
@@ -732,7 +1026,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Code 201 attendu\", function () { pm.response.to.have.status(201); });"
+                  "pm.test(\"Code 201 attendu\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"La moyenne est mise a jour\", function () { pm.expect(pm.response.json().averageRating).to.equal(5); });"
                 ]
               }
             }
@@ -749,14 +1044,24 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/users/2/ratings",
+              "raw": "{{baseUrl}}/users/{{driverId}}/ratings",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "users",
-                "2",
+                "{{driverId}}",
                 "ratings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
               ]
             },
             "body": {
@@ -801,6 +1106,16 @@
                   "value": "3"
                 }
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -829,6 +1144,16 @@
                 "stats",
                 "summary"
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -846,7 +1171,992 @@
       ]
     },
     {
-      "name": "5. Nettoyage",
+      "name": "5. Pagination (page et size)",
+      "item": [
+        {
+          "name": "GET /rides?page=1&size=2 -> 200 (2 trajets au plus + en-tetes)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rides?page=1&size=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "2"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Au plus 2 trajets\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); pm.expect(pm.response.json().length).to.be.at.most(2); });",
+                  "pm.test(\"En-tetes de pagination\", function () { pm.expect(pm.response.headers.has(\"X-Total-Count\")).to.equal(true); pm.expect(pm.response.headers.get(\"X-Page\")).to.equal(\"1\"); pm.expect(pm.response.headers.get(\"X-Page-Size\")).to.equal(\"2\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /rides sans parametre -> 200 (liste complete, comme avant)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rides",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Liste complete, sans en-tete de pagination\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); pm.expect(pm.response.headers.has(\"X-Total-Count\")).to.equal(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /rides?page=9999&size=2 -> 200 (page vide)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rides?page=9999&size=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "9999"
+                },
+                {
+                  "key": "size",
+                  "value": "2"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Page vide\", function () { pm.expect(pm.response.json()).to.eql([]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /rides?size=500 -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rides?size=500",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "500"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 400 attendu\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /rides?page=0 -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rides?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 400 attendu\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users?page=1&size=2 -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users?page=1&size=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "2"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Au plus 2 utilisateurs et en-tete X-Total-Count\", function () { pm.expect(pm.response.json().length).to.be.at.most(2); pm.expect(pm.response.headers.has(\"X-Total-Count\")).to.equal(true); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Securite et roles (connexion)",
+      "item": [
+        {
+          "name": "GET /rides sans jeton -> 401 (200 si l'API est ouverte)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rides",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"authMode\", pm.response.code === 401 ? \"on\" : \"off\");",
+                  "pm.test(\"401 si la connexion est active, 200 si l'API est ouverte (-Open)\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 401]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST connexion : mauvais mot de passe -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{passengerEmail}}\",\n  \"password\": \"faux-mot-de-passe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 401 attendu\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST connexion : mot de passe manquant -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{passengerEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 400 attendu\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST inscription : role invalide -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"X\",\n  \"email\": \"x{{runId}}@mail.tn\",\n  \"city\": \"Sfax\",\n  \"password\": \"{{pwd}}\",\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 400 attendu\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST inscription : mot de passe trop court -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"X\",\n  \"email\": \"y{{runId}}@mail.tn\",\n  \"city\": \"Sfax\",\n  \"password\": \"court\",\n  \"role\": \"PASSENGER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 400 attendu\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) jeton invalide -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rides",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "jeton.invalide.abc",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 401 attendu\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) proposer un trajet sans jeton -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rides",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"driverId\": {{driverId}},\n  \"origin\": \"Sfax\",\n  \"destination\": \"Tunis\",\n  \"departureAt\": {{departureAt}},\n  \"seats\": 1,\n  \"price\": 14\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 401 attendu\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) modifier le compte d'un autre -> 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{driverId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{driverId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Tunis\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 403 attendu\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) un passager ne peut pas proposer un trajet -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rides",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"driverId\": {{userId}},\n  \"origin\": \"Sfax\",\n  \"destination\": \"Tunis\",\n  \"departureAt\": {{departureAt}},\n  \"seats\": 1,\n  \"price\": 14\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 403 attendu\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) un conducteur ne peut pas reserver -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rides/{{rideId}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rides",
+                "{{rideId}}",
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{driverId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 403 attendu\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) on ne peut pas se noter soi-meme -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/ratings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}",
+                "ratings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 403 attendu\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) inscription sans mot de passe -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sans mdp\",\n  \"email\": \"sansmdp{{runId}}@mail.tn\",\n  \"city\": \"Sfax\",\n  \"role\": \"PASSENGER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 400 attendu\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) email deja utilise -> 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Doublon\",\n  \"email\": \"{{passengerEmail}}\",\n  \"city\": \"Sfax\",\n  \"password\": \"{{pwd}}\",\n  \"role\": \"PASSENGER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 409 attendu\", function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "(connexion active) les emails des autres sont caches -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"authMode\") !== \"on\") { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Email des autres masque, le sien visible\", function () { const users = pm.response.json(); const other = users.find(function (u) { return String(u.id) === String(pm.collectionVariables.get(\"driverId\")); }); const me = users.find(function (u) { return String(u.id) === String(pm.collectionVariables.get(\"userId\")); }); pm.expect(other).to.exist; pm.expect(other.email).to.not.be.ok; pm.expect(me.email).to.equal(pm.collectionVariables.get(\"passengerEmail\")); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Nettoyage",
       "item": [
         {
           "name": "DELETE trajet -> 204",
@@ -861,6 +2171,16 @@
               "path": [
                 "rides",
                 "{{rideId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenD}}",
+                  "type": "string"
+                }
               ]
             }
           },
@@ -890,6 +2210,16 @@
                 "users",
                 "{{userId}}"
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -905,7 +2235,7 @@
           ]
         },
         {
-          "name": "DELETE utilisateur encore -> 404",
+          "name": "DELETE utilisateur encore -> 404 (401 si la connexion est active)",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -918,6 +2248,16 @@
                 "users",
                 "{{userId}}"
               ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenP}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -926,13 +2266,113 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Code 404 attendu\", function () { pm.response.to.have.status(404); });"
+                  "const expected = pm.collectionVariables.get(\"authMode\") === \"on\" ? 401 : 404;",
+                  "pm.test(\"Code \" + expected + \" attendu (le compte n'existe plus)\", function () { pm.response.to.have.status(expected); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE conducteur -> 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{driverId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{driverId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenD}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Code 204 attendu\", function () { pm.response.to.have.status(204); });"
                 ]
               }
             }
           ]
         }
       ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.collectionVariables.set(\"departureAt\", Math.floor(Date.now() / 1000) + 172800);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api"
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "driverId",
+      "value": ""
+    },
+    {
+      "key": "rideId",
+      "value": ""
+    },
+    {
+      "key": "departureAt",
+      "value": ""
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "passengerEmail",
+      "value": ""
+    },
+    {
+      "key": "driverEmail",
+      "value": ""
+    },
+    {
+      "key": "pwd",
+      "value": ""
+    },
+    {
+      "key": "tokenP",
+      "value": ""
+    },
+    {
+      "key": "tokenD",
+      "value": ""
+    },
+    {
+      "key": "authMode",
+      "value": ""
     }
   ]
 }

@@ -38,7 +38,7 @@ En terminal :
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1          # démarre (connexion obligatoire)
 powershell -ExecutionPolicy Bypass -File .\start.ps1 -Reset   # repart de données neuves
-powershell -ExecutionPolicy Bypass -File .\start.ps1 -Open    # API ouverte, sans connexion (pour Postman)
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Open    # API ouverte, sans connexion
 ```
 
 ## Documentation de l'API (OpenAPI / Swagger)
@@ -116,30 +116,28 @@ ou agir avec le mauvais rôle `403` ; les emails des autres utilisateurs ne sont
 `JWT_SECRET` (16 caractères minimum) fixe la clé de signature, sinon une clé aléatoire est créée à chaque démarrage.
 Un compte créé avant l'ajout des rôles (sans rôle) garde tous les droits.
 
-**API ouverte (sans connexion)** : `.\start.ps1 -Open`. C'est le mode à utiliser avec la **collection Postman** : le mot de passe et le
-rôle y sont facultatifs et aucun jeton n'est exigé, comme dans la première version de l'API.
+**API ouverte (sans connexion)** : `.\start.ps1 -Open`. Le mot de passe et le rôle y sont facultatifs et aucun jeton n'est exigé,
+comme dans la première version de l'API. La collection Postman fonctionne dans les deux modes.
 
 > Après la mise à jour, lancer **`.\start.ps1 -Reset`** une fois : il recharge les données de démonstration avec les mots de passe et les rôles.
 > (`start.ps1` le fait aussi tout seul si les comptes de démo n'ont pas de mot de passe.)
 
 ### HTTPS (optionnel)
 
-1. Générer un certificat auto-signé (une fois, dans le dossier du projet) :
+**Une seule commande** : `start.ps1` crée un certificat auto-signé (`blasa.p12`) au premier lancement, puis démarre en HTTPS.
 
 ```powershell
-keytool -genkeypair -alias blasa -keyalg RSA -keysize 2048 -validity 365 -storetype PKCS12 -keystore blasa.p12 -storepass changeit -dname "CN=localhost" -ext "SAN=dns:localhost,ip:127.0.0.1"
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Https
 ```
 
-2. Lancer en HTTPS :
+Ouvrir ensuite **https://localhost:8443/** (le navigateur ne s'ouvre pas tout seul). Il avertit que le certificat est auto-signé :
+c'est normal en local, il faut accepter l'exception (*Paramètres avancés*, puis *Continuer vers localhost*).
+En production, on utiliserait un certificat d'une autorité reconnue (par exemple Let's Encrypt).
+`blasa.p12` est ignoré par Git : ne jamais publier une clé privée. Sans `-Https`, l'API reste en HTTP sur le port 8080.
 
-```powershell
-$env:HTTPS_ENABLED = "true"                 # KEYSTORE_PATH (défaut blasa.p12), KEYSTORE_PASSWORD (défaut changeit), PORT (défaut 8443)
-powershell -ExecutionPolicy Bypass -File .\start.ps1
-```
-
-3. Ouvrir **https://localhost:8443/**. Le navigateur avertit que le certificat est auto-signé : c'est normal en local,
-   il faut accepter l'exception. En production, on utiliserait un certificat d'une autorité reconnue (par exemple Let's Encrypt).
-   `blasa.p12` est ignoré par Git : ne jamais publier une clé privée.
+En HTTPS, le port 8080 n'écoute plus (pas de redirection automatique). Variables disponibles : `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`
+(défaut `changeit`) et `PORT` (défaut 8443). Équivalent manuel du certificat :
+`keytool -genkeypair -alias blasa -keyalg RSA -keysize 2048 -validity 365 -storetype PKCS12 -keystore blasa.p12 -storepass changeit -dname "CN=localhost" -ext "SAN=dns:localhost,ip:127.0.0.1"`.
 
 JAX-RS n'a pas d'annotation `@PATCH` : le projet en définit une (`PATCH.java`) avec `@HttpMethod("PATCH")`.
 
@@ -150,7 +148,12 @@ JAX-RS n'a pas d'annotation `@PATCH` : le projet en définit une (`PATCH.java`) 
 - **Tests automatisés (JUnit 5)** : `mvn test`. Les tests de pagination, JWT et hachage tournent sans Redis ; ceux des
   repositories (utilisateurs, trajets, réservations, recherche GEO) ont besoin de Redis (`docker compose up -d`) et
   sont ignorés s'il est éteint. Ils utilisent la **base Redis n° 15** : les données de démonstration (base 0) ne sont jamais touchées.
-- **Postman** : lancer l'API avec `.\start.ps1 -Open`, importer `postman/blasa.postman_collection.json`, puis *Run collection* : 24 requêtes, chacune vérifie son code de réponse.
+- **Postman** : importer `postman/blasa.postman_collection.json`, puis *Run collection* sur **tout le dossier, dans l'ordre**
+  (48 requêtes, chacune vérifie son code de réponse et le contenu utile). Elle marche avec la connexion obligatoire (`.\start.ps1`)
+  comme avec l'API ouverte (`.\start.ps1 -Open`) : elle crée un passager et un conducteur, récupère leurs jetons JWT, teste la
+  pagination (`page`, `size`), la sécurité et les rôles (401, 403, 409), puis supprime ses données. Les 9 requêtes marquées
+  « (connexion active) » sont ignorées en API ouverte. Pour HTTPS : variable `baseUrl` = `https://localhost:8443/api` et désactiver
+  *SSL certificate verification* dans les paramètres de Postman (certificat auto-signé).
 
 ## Structure
 
