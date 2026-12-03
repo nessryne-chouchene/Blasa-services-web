@@ -10,6 +10,8 @@ import javax.ws.rs.GET;
 import javax.ws.rs.Path;
 import javax.ws.rs.Produces;
 import javax.ws.rs.QueryParam;
+import javax.ws.rs.container.ContainerRequestContext;
+import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 
@@ -31,7 +33,7 @@ public class DebugResource {
     /** GET /debug/redis : toutes les cles avec type, TTL et contenu. */
     @GET
     @Path("/redis")
-    public Response dump() {
+    public Response dump(@Context ContainerRequestContext ctx) {
         try (Jedis redis = RedisConfig.pool().getResource()) {
             TreeSet<String> keys = new TreeSet<>();
             String cursor = ScanParams.SCAN_POINTER_START;
@@ -48,10 +50,24 @@ public class DebugResource {
                 row.put("key", k);
                 row.put("type", k.equals("rides:geo") ? "geo" : type);   // un GEO est stocke comme un zset
                 row.put("ttl", redis.ttl(k));
-                row.put("value", value(redis, k, type));
+                Object v = value(redis, k, type);
+                hideOthersEmail(ctx, k, v);
+                row.put("value", v);
                 out.add(row);
             }
             return Response.ok(out).build();
+        }
+    }
+
+    /** Connexion active : comme dans /users, on ne montre que sa propre adresse email (donnee personnelle). */
+    @SuppressWarnings("unchecked")
+    private void hideOthersEmail(ContainerRequestContext ctx, String key, Object value) {
+        if (!Authz.active(ctx) || !key.matches("user:\\d+") || !(value instanceof Map<?, ?>)) {
+            return;
+        }
+        Map<String, String> fields = (Map<String, String>) value;
+        if (fields.containsKey("email") && !Authz.isCurrentUser(ctx, Long.parseLong(key.substring("user:".length())))) {
+            fields.put("email", "***");
         }
     }
 
