@@ -94,7 +94,7 @@
 
 % =============================== RESUME ===============================
 \begin{abstract}
-\noindent Blasa est une application de covoiturage pour les \'etudiants tunisiens. Ce rapport pr\'esente le \textbf{service web REST} qui en constitue le c\oe ur : une API en Java (Jersey, JAX-RS) qui expose des \textbf{ressources} (utilisateurs, trajets, r\'eservations, notes, statistiques) au travers des m\'ethodes HTTP \texttt{GET}, \texttt{POST}, \texttt{PUT}, \texttt{PATCH} et \texttt{DELETE}, avec des codes de r\'eponse pr\'ecis (200, 201, 204, 400, 404, 409) et des \'echanges au format JSON. Nous d\'ecrivons la conception de l'API, son impl\'ementation, l'interface web qui la consomme et la d\'emarche de test (Postman).
+\noindent Blasa est une application de covoiturage pour les \'etudiants tunisiens. Ce rapport pr\'esente le \textbf{service web REST} qui en constitue le c\oe ur : une API en Java (Jersey, JAX-RS) qui expose des \textbf{ressources} (utilisateurs, trajets, r\'eservations, notes, statistiques) au travers des m\'ethodes HTTP \texttt{GET}, \texttt{POST}, \texttt{PUT}, \texttt{PATCH} et \texttt{DELETE}, avec des codes de r\'eponse pr\'ecis (200, 201, 204, 400, 401, 403, 404, 409) et des \'echanges au format JSON. Nous d\'ecrivons la conception de l'API, son impl\'ementation, la s\'ecurit\'e (jeton JWT et r\^oles), l'interface web qui la consomme et la d\'emarche de test (Postman et JUnit).
 
 \medskip
 \noindent\textbf{Mots-cl\'es :} services web, REST, HTTP, JSON, JAX-RS, Jersey, Postman, API.
@@ -191,6 +191,8 @@ Une ressource est identifi\'ee par une \textbf{URI} (par exemple \cle{/api/rides
 201 & Created & Cr\'eation r\'eussie ; l'en-t\^ete \texttt{Location} donne l'URI de la nouvelle ressource\\
 204 & No Content & Suppression r\'eussie : il n'y a plus rien \`a renvoyer\\
 400 & Bad Request & Donn\'ees manquantes ou invalides (champ vide, note 9, date pass\'ee)\\
+401 & Unauthorized & Jeton de connexion absent, invalide ou expir\'e\\
+403 & Forbidden & Utilisateur connu mais action interdite (mauvais r\^ole, ressource d'un autre)\\
 404 & Not Found & La ressource demand\'ee n'existe pas\\
 409 & Conflict & Les donn\'ees sont valides mais l'\'etat actuel refuse l'action (trajet complet, d\'ej\`a r\'eserv\'e)\\
 \bottomrule
@@ -216,6 +218,9 @@ Grizzly & via Jersey & Serveur HTTP int\'egr\'e\\
 Jedis & 5.1 & Client Java pour Redis\\
 Redis & 7 (Docker) & Base de donn\'ees (voir le rapport NoSQL)\\
 Postman & --- & Tests de l'API\\
+JUnit & 5.10 & Tests automatis\'es\\
+OpenAPI / Swagger UI & 3.0.3 / 5.17 & Documentation interactive de l'API\\
+Biblioth\`eques du JDK & 21 & Jeton JWT (HMAC-SHA256) et hachage PBKDF2\\
 \bottomrule
 \end{tabularx}
 \caption{Technologies utilis\'ees.}
@@ -261,12 +266,16 @@ blasa/
     repository/  RedisConfig, UserRepository, RideRepository,
                  StatsRepository, Cities, Conflict
     resource/    UserResource, RideResource, BookingResource,
-                 RatingResource, StatsResource, DebugResource, PATCH
-  src/main/resources/web/      interface web (index.html)
+                 RatingResource, StatsResource, DebugResource, PATCH,
+                 AuthResource, EventResource, Authz, PagedResponse
+    security/    AuthConfig, AuthFilter, Jwt, PasswordHasher
+    util/        Paging
+  src/main/resources/web/      index.html, docs.html, openapi.yaml
+  src/test/java/soa/blasa/     tests JUnit
 \end{lstlisting}
 
 \subsection{D\'emarrage du serveur}
-La classe \texttt{Main} cr\'ee la configuration Jersey, qui scanne le paquet des ressources, active la conversion JSON, puis d\'emarre Grizzly. Le m\^eme serveur sert l'API sous \cle{/api} et l'interface web \`a la racine.
+La classe \texttt{Main} cr\'ee la configuration Jersey, qui scanne le paquet des ressources, active la conversion JSON, puis d\'emarre Grizzly. Le m\^eme serveur sert l'API sous \cle{/api} et l'interface web \`a la racine. Voici l'essentiel (le filtre de s\'ecurit\'e et l'option HTTPS s'ajoutent selon la configuration).
 \begin{lstlisting}[language=Java]
 ResourceConfig config = new ResourceConfig()
         .packages("soa.blasa.resource")      // trouve les classes @Path
@@ -298,11 +307,13 @@ Toutes les URI sont pr\'ec\'ed\'ees de \cle{/api}.
 \toprule
 \textbf{M\'ethode} & \textbf{URI} & \textbf{R\^ole} & \textbf{Succ\`es} & \textbf{Erreurs}\\
 \midrule
-POST & \cle{/users} & Cr\'eer un compte & 201 & 400\\
+POST & \cle{/auth/login} & Se connecter (jeton JWT) & 200 & 400, 401\\
+\midrule
+POST & \cle{/users} & Cr\'eer un compte & 201 & 400, 409\\
 GET & \cle{/users} & Lister les utilisateurs & 200 & ---\\
 GET & \cle{/users/{id}} & Lire un profil & 200 & 404\\
-PUT & \cle{/users/{id}} & Remplacer un profil & 200 & 400, 404\\
-PATCH & \cle{/users/{id}} & Modifier des champs & 200 & 400, 404\\
+PUT & \cle{/users/{id}} & Remplacer un profil & 200 & 400, 404, 409\\
+PATCH & \cle{/users/{id}} & Modifier des champs & 200 & 400, 404, 409\\
 DELETE & \cle{/users/{id}} & Supprimer le compte & 204 & 404\\
 \midrule
 POST & \cle{/rides} & Proposer un trajet & 201 & 400, 404\\
@@ -322,7 +333,7 @@ GET & \cle{/stats/summary} & Compteurs globaux & 200 & ---\\
 GET & \cle{/events} & Flux en direct (SSE) & 200 (flux continu) & ---\\
 \bottomrule
 \end{tabularx}
-\caption{Endpoints de l'API Blasa (18 op\'erations m\'etier). Un endpoint suppl\'ementaire, \cle{GET /debug/redis}, sert uniquement \`a la d\'emonstration.}
+\caption{Endpoints de l'API Blasa (19 op\'erations m\'etier). Avec la connexion active, les codes 401 et 403 s'ajoutent (section~\ref{sec:securite}). Un endpoint suppl\'ementaire, \cle{GET /debug/redis}, sert uniquement \`a la d\'emonstration.}
 \end{table}
 
 \paragraph{Recherche de trajets.}
@@ -350,7 +361,7 @@ public @interface PATCH {
 \textbf{M\'ethode} & \textbf{Comportement observ\'e dans l'API}\\
 \midrule
 GET & Lire dix fois le trajet 1 ne change rien.\\
-POST & Non idempotent : deux \cle{POST /users} identiques cr\'eent deux utilisateurs. Pour les r\'eservations, un doublon est refus\'e (409) : l'API se prot\`ege.\\
+POST & Non idempotent : deux \cle{POST /rides} identiques cr\'eent deux trajets. Pour les r\'eservations, un doublon est refus\'e (409) : l'API se prot\`ege.\\
 PUT & Envoyer deux fois le m\^eme profil donne le m\^eme \'etat final.\\
 PATCH & Chaque champ re\c coit une valeur fixe : en pratique, r\'ep\'eter l'appel ne change plus rien.\\
 DELETE & Le premier appel renvoie 204, le second 404 ; mais l'\'etat du serveur est identique apr\`es l'un comme apr\`es l'autre.\\
@@ -440,7 +451,7 @@ public Response book(@PathParam("rideId") long rideId, Map<String, Object> body)
 (Les lignes avec \texttt{->} r\'esument le test et le code renvoy\'e ; le code complet est dans le projet.) La classe \texttt{Conflict} est lev\'ee par la couche d'acc\`es aux donn\'ees quand le trajet est ferm\'e, d\'ej\`a r\'eserv\'e par ce passager, ou complet.
 
 \subsection{\'Echanges HTTP r\'eels}
-Voici trois \'echanges relev\'es pendant les tests.
+Voici trois \'echanges relev\'es pendant les tests, en mode \og API ouverte \fg{} (sans en-t\^ete \texttt{Authorization}).
 
 \paragraph{Cr\'eation d'un trajet (201).}
 \begin{lstlisting}
@@ -559,6 +570,54 @@ event: blasa
 data: {"type":"ride_updated","rideId":2}
 \end{lstlisting}
 
+% =============================== SECURITE =============================
+\section{S\'ecurit\'e, pagination et documentation}\label{sec:securite}
+
+\subsection{Connexion et jeton JWT}
+La connexion est activ\'ee par d\'efaut par le script de lancement (variable \cle{AUTH_ENABLED=true}). L'utilisateur envoie son email et son mot de passe ; l'API r\'epond avec un \textbf{jeton JWT} qu'il joint ensuite \`a chaque requ\^ete.
+\begin{lstlisting}
+POST /api/auth/login
+{"email":"yassine@mail.tn","password":"..."}
+
+HTTP/1.1 200 OK
+{"token":"eyJ...","tokenType":"Bearer","expiresIn":3600,"userId":4,"role":"PASSENGER"}
+
+GET /api/rides
+Authorization: Bearer eyJ...
+\end{lstlisting}
+Le jeton contient l'identifiant de l'utilisateur, sa date d'\'emission et sa date d'expiration (une heure), et il est sign\'e avec HMAC-SHA256. Le serveur ne garde aucune session : il v\'erifie la signature \`a chaque requ\^ete, ce qui respecte le principe \emph{sans \'etat} de REST. La v\'erification est faite par un \textbf{filtre JAX-RS} (\texttt{ContainerRequestFilter}) ex\'ecut\'e avant les ressources.
+
+Seuls restent publics l'inscription (\cle{POST /users}), la connexion (\cle{POST /auth/login}) et le flux en direct (\cle{GET /events}), car \texttt{EventSource} ne sait pas envoyer d'en-t\^ete.
+
+\subsection{401 ou 403 ?}
+\textbf{401} signifie \og je ne sais pas qui tu es \fg{} (pas de jeton valide). \textbf{403} signifie \og je sais qui tu es, mais tu n'as pas le droit \fg{}.
+
+\begin{table}[htbp]\centering
+\begin{tabularx}{\textwidth}{@{}L{3.2cm}X@{}}
+\toprule
+\textbf{R\^ole} & \textbf{Droits}\\
+\midrule
+\texttt{PASSENGER} & Chercher, r\'eserver, annuler sa r\'eservation, noter. Ne propose pas de trajet (403).\\
+\texttt{DRIVER} & Chercher, proposer et g\'erer \emph{ses} trajets. Ne r\'eserve pas et ne note pas (403).\\
+\bottomrule
+\end{tabularx}
+\caption{R\^oles choisis \`a l'inscription. Chacun ne modifie que son propre compte.}
+\end{table}
+
+\subsection{Protection des donn\'ees}
+\begin{itemize}
+  \item Le mot de passe (8 caract\`eres minimum) n'est jamais stock\'e en clair : seul un \textbf{hachage PBKDF2} avec un sel al\'eatoire et 120\,000 it\'erations est enregistr\'e. Il n'est jamais renvoy\'e par l'API.
+  \item L'email sert d'identifiant : il reste \textbf{unique}, \`a l'inscription comme \`a la modification (409 sinon).
+  \item Les adresses email des autres utilisateurs sont masqu\'ees, y compris dans le mode technique.
+  \item \textbf{HTTPS} est disponible en option (certificat PKCS12, port 8443).
+\end{itemize}
+
+\subsection{Pagination}
+\cle{GET /users} et \cle{GET /rides} acceptent \texttt{page} (\`a partir de 1) et \texttt{size} (20 par d\'efaut, 100 au maximum). La r\'eponse reste un tableau JSON ; le total est donn\'e dans les en-t\^etes \cle{X-Total-Count}, \cle{X-Total-Pages}, \cle{X-Page} et \cle{X-Page-Size}. Sans ces param\`etres, la liste compl\`ete est renvoy\'ee ; une valeur invalide donne 400.
+
+\subsection{Documentation OpenAPI}
+L'API est d\'ecrite dans un fichier \texttt{openapi.yaml}. La page \url{http://localhost:8080/docs.html} (Swagger UI) l'affiche et permet d'essayer chaque route depuis le navigateur ; c'est l'\'equivalent, pour REST, du r\^ole descriptif que joue WSDL pour SOAP.
+
 % =============================== 8. INTERFACE =========================
 \section{Interface web}
 
@@ -567,13 +626,13 @@ Pour que l'API soit utilisable sans outil technique, nous avons r\'ealis\'e une 
 
 \subsection{\'Ecrans}
 \begin{itemize}
-  \item \textbf{Bienvenue} : choix d'un profil ou cr\'eation de compte (\texttt{GET}, \texttt{POST /users}).
+  \item \textbf{Bienvenue} : connexion par email et mot de passe, ou inscription avec choix du r\^ole passager ou conducteur (\texttt{POST /auth/login}, \texttt{POST /users}).
   \item \textbf{Trouver un trajet} : recherche par villes ou autour de soi, cartes de trajets, r\'eservation (\texttt{GET /rides}, \texttt{POST .../bookings}).
   \item \textbf{Carte} : carte interactive de la Tunisie (Leaflet et OpenStreetMap). Un clic sur la carte et un rayon lancent \texttt{GET /rides?lat=\ldots\&lon=\ldots\&radius=\ldots}, et les trajets trouv\'es s'affichent sur la carte et dans une liste.
-  \item \textbf{Proposer} : formulaire de publication (\texttt{POST /rides}), avec un bouton de d\'emonstration qui cr\'ee un trajet partant dans 60 secondes.
+  \item \textbf{Proposer} (conducteurs) : formulaire de publication (\texttt{POST /rides}), avec un bouton de d\'emonstration qui cr\'ee un trajet partant dans 60 secondes.
   \item \textbf{Mes trajets} : r\'eservations avec notation du conducteur, trajets propos\'es avec changement de prix, fermeture et annulation (\texttt{PATCH}, \texttt{DELETE}, \texttt{POST .../ratings}).
   \item \textbf{Classement} : compteurs et meilleurs conducteurs (\texttt{GET /stats/...}).
-  \item \textbf{Profil} : modification (\texttt{PUT /users/\{id\}}) et suppression de compte (\texttt{DELETE}).
+  \item \textbf{Profil} : modification (\texttt{PUT /users/\{id\}}), mot de passe (\texttt{PATCH}), d\'econnexion et suppression de compte (\texttt{DELETE}).
 \end{itemize}
 
 \textbf{Compte \`a rebours.} Chaque trajet affiche en direct le temps avant son d\'epart. \`A z\'ero, le trajet dispara\^it de l'\'ecran, car le serveur Redis l'a supprim\'e lui-m\^eme (voir le rapport NoSQL).
@@ -612,9 +671,12 @@ Nous avons \'ecrit une collection Postman de \textbf{24 requ\^etes}, ordonn\'ees
 \caption{Contenu de la collection Postman.}
 \end{table}
 
-\textbf{R\'esultat :} les 24 requ\^etes renvoient le code attendu.
+La collection se lance sur l'API ouverte (\texttt{start.ps1 -Open}). \textbf{R\'esultat :} les 24 requ\^etes renvoient le code attendu.
 
 \capture{postman-runner}{R\'esultat du Collection Runner de Postman : 24 tests r\'eussis.}
+
+\subsection{Tests automatis\'es (JUnit)}
+La commande \texttt{mvn test} ex\'ecute \textbf{44 tests}, tous r\'eussis : r\^oles (4), utilisateurs (10) et trajets (11) dans Redis, jeton JWT (8), hachage (4) et pagination (7). Les tests qui utilisent Redis travaillent sur la base num\'ero 15, pour ne pas toucher aux donn\'ees de d\'emonstration.
 
 \subsection{Cas limites test\'es}
 Au-del\`a du cas nominal, nous avons v\'erifi\'e les cas d'erreur de chaque verbe :
@@ -624,56 +686,61 @@ Au-del\`a du cas nominal, nous avons v\'erifi\'e les cas d'erreur de chaque verb
   \item \texttt{DELETE} deux fois de suite $\rightarrow$ 204 puis 404 ;
   \item r\'eservation en double, par le conducteur lui-m\^eme, sur un trajet inexistant ou ferm\'e $\rightarrow$ 409, 400, 404, 409 ;
   \item r\'eduction du nombre de places en dessous du nombre de r\'eservations $\rightarrow$ 409 ;
-  \item note de 9 $\rightarrow$ 400 ; \texttt{lat} sans \texttt{lon} $\rightarrow$ 400.
+  \item note de 9 $\rightarrow$ 400 ; \texttt{lat} sans \texttt{lon} $\rightarrow$ 400 ;
+  \item avec connexion : sans jeton $\rightarrow$ 401 ; mauvais r\^ole ou trajet d'un autre $\rightarrow$ 403 ; email d\'ej\`a pris $\rightarrow$ 409.
 \end{itemize}
 
 % =============================== 9. LIMITES ===========================
 \section{Limites et perspectives}
 \begin{itemize}
-  \item \textbf{Pas d'authentification.} L'utilisateur est choisi dans l'interface : n'importe qui peut agir au nom d'un autre. Une version r\'eelle utiliserait un jeton (JWT) et HTTPS.
-  \item \textbf{Erreurs de JSON mal form\'e.} Une syntaxe JSON invalide re\c coit bien un 400, mais en texte brut et non au format \cle{{"error": ...}} ; un \emph{ExceptionMapper} corrigerait cela.
-  \item \textbf{Pas de pagination.} \cle{GET /rides} renvoie tous les r\'esultats ; il faudrait des param\`etres \texttt{page} et \texttt{size}.
+  \item \textbf{Connexion.} Pas de limite sur les essais de mot de passe ; le mot de passe se change sans redonner l'ancien ; le jeton est gard\'e dans le navigateur et reste valable jusqu'\`a son expiration.
+  \item \textbf{Notes.} Un passager peut noter plusieurs fois, y compris quelqu'un avec qui il n'a pas voyag\'e.
+  \item \textbf{Suppression d'un conducteur.} Ses trajets restent en ligne jusqu'\`a leur d\'epart.
+  \item \textbf{Unicit\'e de l'email.} La v\'erification parcourt les comptes et n'est pas atomique ; un index Redis (\texttt{SETNX}) serait plus s\^ur.
+  \item \textbf{Pagination en m\'emoire.} Toute la liste est lue avant d'\^etre d\'ecoup\'ee.
+  \item \textbf{Erreurs de JSON mal form\'e.} Une syntaxe JSON invalide re\c coit bien un 400, mais en texte brut.
   \item \textbf{Une seule version.} Un pr\'efixe \cle{/api/v1} faciliterait les \'evolutions.
-  \item \textbf{Documentation.} Une description OpenAPI (Swagger) g\'en\'ererait automatiquement la documentation et un client de test.
-  \item \textbf{Tests automatis\'es.} Les tests actuels passent par Postman ; des tests JUnit compl\'eteraient la d\'emarche.
-  \item \textbf{Notes illimit\'ees.} Rien n'emp\^eche de noter plusieurs fois le m\^eme conducteur.
 \end{itemize}
 
 % =============================== 10. CONCLUSION =======================
 \section{Conclusion}
-Nous avons con\c cu et r\'ealis\'e une API REST compl\`ete pour Blasa, avec Jersey. Elle expose 18 op\'erations organis\'ees en ressources, utilise les cinq m\'ethodes HTTP et renvoie des codes de r\'eponse pr\'ecis, dont le 409 pour les conflits d'\'etat. Une annotation \texttt{@PATCH} personnalis\'ee comble un manque de JAX-RS. Le tout est d\'emontrable de deux fa\c cons compl\'ementaires : une interface web grand public, et une collection Postman de 24 tests.
+Nous avons con\c cu et r\'ealis\'e une API REST compl\`ete pour Blasa, avec Jersey. Elle expose 19 op\'erations organis\'ees en ressources, utilise les cinq m\'ethodes HTTP et renvoie des codes de r\'eponse pr\'ecis, dont le 409 pour les conflits d'\'etat. Elle est prot\'eg\'ee par un jeton JWT et des r\^oles, pagin\'ee et document\'ee avec OpenAPI. Une annotation \texttt{@PATCH} personnalis\'ee comble un manque de JAX-RS. Le tout est d\'emontrable de deux fa\c cons compl\'ementaires : une interface web grand public, et une collection Postman de 24 tests.
 
 Ce projet nous a appris \`a penser une API \`a partir de ses ressources, \`a distinguer clairement \texttt{PUT} et \texttt{PATCH}, et \`a choisir le code de r\'eponse qui dit la v\'erit\'e sur ce qui s'est pass\'e. Associ\'e \`a la base Redis d\'ecrite dans le rapport NoSQL, il forme une application compl\`ete.
 
 % =============================== ANNEXES ==============================
 \appendix
 \section{Sc\'enario de d\'emonstration}\label{app:scenario}
-Le bouton de d\'emonstration du mode technique ex\'ecute ces 16 appels, dans l'ordre :
+Le bouton de d\'emonstration du mode technique ex\'ecute ces 20 appels, dans l'ordre, avec un passager (Lina) et un conducteur (Karim) cr\'e\'es puis supprim\'es :
 
 \begin{table}[htbp]\centering\small
 \begin{tabularx}{\textwidth}{@{}rL{1.8cm}L{5.8cm}L{1.2cm}X@{}}
 \toprule
 \textbf{N\textdegree} & \textbf{M\'ethode} & \textbf{URI} & \textbf{Code} & \textbf{But}\\
 \midrule
-1 & POST & \cle{/users} & 201 & cr\'eer un compte\\
-2 & GET & \cle{/users/{id}} & 200 & lire le profil\\
-3 & PATCH & \cle{/users/{id}} & 200 & changer la ville\\
-4 & PUT & \cle{/users/{id}} & 200 & remplacer le profil\\
-5 & POST & \cle{/rides} & 201 & proposer un trajet\\
-6 & GET & \cle{/rides?from=sfax}\amp\cle{to=tunis} & 200 & recherche par villes\\
-7 & GET & \cle{/rides?lat=34.74}\amp\cle{lon=10.76}\amp\cle{radius=50} & 200 & recherche autour de Sfax\\
-8 & POST & \cle{/rides/{id}/bookings} & 201 & r\'eserver\\
-9 & POST & \cle{/rides/{id}/bookings} & 409 & r\'eserver \`a nouveau (conflit)\\
-10 & PATCH & \cle{/rides/{id}} & 200 & changer le prix\\
-11 & POST & \cle{/users/2/ratings} & 201 & noter un conducteur\\
-12 & GET & \cle{/stats/top-drivers} & 200 & classement\\
-13 & DELETE & \cle{/rides/{id}/bookings/{userId}} & 204 & annuler la r\'eservation\\
-14 & DELETE & \cle{/rides/{id}} & 204 & annuler le trajet\\
-15 & DELETE & \cle{/users/{id}} & 204 & supprimer le compte\\
-16 & GET & \cle{/users/{id}} & 404 & v\'erifier la suppression\\
+1 & POST & \cle{/users} & 201 & compte passager\\
+2 & POST & \cle{/auth/login} & 200 & jeton du passager\\
+3 & POST & \cle{/users} & 201 & compte conducteur\\
+4 & POST & \cle{/auth/login} & 200 & jeton du conducteur\\
+5 & GET & \cle{/users/{id}} & 200 & lire le profil\\
+6 & PATCH & \cle{/users/{id}} & 200 & changer la ville\\
+7 & PUT & \cle{/users/{id}} & 200 & remplacer le profil\\
+8 & POST & \cle{/rides} & 201 & proposer un trajet\\
+9 & GET & \cle{/rides?from=sfax}\amp\cle{to=tunis} & 200 & recherche par villes\\
+10 & GET & \cle{/rides?lat=34.74}\amp\cle{lon=10.76}\amp\cle{radius=50} & 200 & autour de Sfax\\
+11 & POST & \cle{/rides/{id}/bookings} & 201 & r\'eserver\\
+12 & POST & \cle{/rides/{id}/bookings} & 409 & doublon (conflit)\\
+13 & PATCH & \cle{/rides/{id}} & 200 & changer le prix\\
+14 & POST & \cle{/users/{id}/ratings} & 201 & noter\\
+15 & GET & \cle{/stats/top-drivers} & 200 & classement\\
+16 & DELETE & \cle{/rides/{id}/bookings/{userId}} & 204 & annuler\\
+17 & DELETE & \cle{/rides/{id}} & 204 & annuler le trajet\\
+18 & DELETE & \cle{/users/{id}} & 204 & supprimer le passager\\
+19 & GET & \cle{/users/{id}} & 404 & v\'erifier\\
+20 & DELETE & \cle{/users/{id}} & 204 & supprimer le conducteur\\
 \bottomrule
 \end{tabularx}
-\caption{Sc\'enario de d\'emonstration en 16 appels.}
+\caption{Sc\'enario de d\'emonstration en 20 appels.}
 \end{table}
 
 \section{Lancer le projet}
@@ -681,6 +748,8 @@ Pr\'erequis : Docker Desktop, JDK 21 et Maven. Depuis le dossier du projet :
 \begin{lstlisting}
 .\start.ps1            # demarre Redis, charge les donnees, lance l'API
 .\start.ps1 -Reset     # repart de donnees de demonstration neuves
+.\start.ps1 -Open      # API ouverte, sans connexion (Postman)
+mvn test               # tests automatises
 \end{lstlisting}
 L'application est ensuite disponible sur \url{http://localhost:8080/} et l'API sur \url{http://localhost:8080/api}. Pour Postman, importer le fichier \texttt{postman/blasa.postman\_collection.json}.
 

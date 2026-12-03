@@ -49,7 +49,24 @@ public class UserResource {
         return null;
     }
 
-    /** POST /users : creer un compte -> 201 Created (+ en-tete Location) ou 400. */
+    /**
+     * Avec connexion, l'email sert d'identifiant : il doit rester unique, a l'inscription comme a la modification.
+     * selfId = l'utilisateur qu'on modifie (null a l'inscription) : garder son propre email est permis.
+     */
+    private boolean emailTaken(String email, Long selfId) {
+        if (!AuthConfig.enabled() || email == null) {
+            return false;
+        }
+        for (User other : repo.findAll()) {
+            if (!other.getId().equals(selfId) && other.getEmail() != null
+                    && other.getEmail().trim().equalsIgnoreCase(email.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** POST /users : creer un compte -> 201 Created (+ en-tete Location), 400 ou 409 (email deja pris). */
     @POST
     public Response create(User body) {
         if (body == null || blank(body.getName()) || blank(body.getEmail()) || blank(body.getCity())) {
@@ -72,11 +89,9 @@ public class UserResource {
                 return error(Response.Status.BAD_REQUEST,
                         "role obligatoire : PASSENGER (je cherche un covoiturage) ou DRIVER (j'ai une voiture)");
             }
-            for (User other : repo.findAll()) {
-                if (other.getEmail() != null && other.getEmail().equalsIgnoreCase(body.getEmail().trim())) {
-                    return error(Response.Status.CONFLICT, "cet email est deja utilise");
-                }
-            }
+        }
+        if (emailTaken(body.getEmail(), null)) {
+            return error(Response.Status.CONFLICT, "cet email est deja utilise");
         }
         body.setRole(role);
         User created = repo.create(body);
@@ -117,6 +132,9 @@ public class UserResource {
         if (passwordError(body.getPassword()) != null) {
             return error(Response.Status.BAD_REQUEST, passwordError(body.getPassword()));
         }
+        if (emailTaken(body.getEmail(), id)) {
+            return error(Response.Status.CONFLICT, "cet email est deja utilise");
+        }
         Map<String, String> fields = new HashMap<>();
         fields.put("name", body.getName());
         fields.put("email", body.getEmail());
@@ -153,6 +171,9 @@ public class UserResource {
         }
         if (fields.isEmpty() && password == null) {
             return error(Response.Status.BAD_REQUEST, "champs modifiables : name, email, city, password");
+        }
+        if (emailTaken(fields.get("email"), id)) {
+            return error(Response.Status.CONFLICT, "cet email est deja utilise");
         }
         User u = fields.isEmpty() ? repo.find(id) : repo.update(id, fields);
         if (u == null) {

@@ -53,11 +53,11 @@ Toutes les URI sont préfixées par `/api`.
 
 | Méthode | URI | Rôle | Succès | Erreurs |
 |---|---|---|---|---|
-| POST | `/users` | créer un compte | 201 | 400 |
+| POST | `/users` | créer un compte | 201 | 400, 409 |
 | GET | `/users` | lister les utilisateurs | 200 | |
 | GET | `/users/{id}` | lire un profil | 200 | 404 |
-| PUT | `/users/{id}` | remplacer un profil | 200 | 400, 404 |
-| PATCH | `/users/{id}` | modifier des champs | 200 | 400, 404 |
+| PUT | `/users/{id}` | remplacer un profil | 200 | 400, 404, 409 |
+| PATCH | `/users/{id}` | modifier des champs | 200 | 400, 404, 409 |
 | DELETE | `/users/{id}` | supprimer le compte | 204 | 404 |
 | POST | `/rides` | proposer un trajet | 201 | 400, 404 |
 | GET | `/rides` | chercher (`from`, `to`, `lat`, `lon`, `radius`) | 200 | 400 |
@@ -146,7 +146,7 @@ JAX-RS n'a pas d'annotation `@PATCH` : le projet en définit une (`PATCH.java`) 
 ## Tester
 
 - **Application** : `http://localhost:8080/`. Le bouton « Mode technique » ouvre le panneau des requêtes, avec un
-  **scénario de démonstration** en 16 appels (POST, GET, PUT, PATCH, DELETE ; codes 201, 200, 204, 404, 409).
+  **scénario de démonstration** en 20 appels (POST, GET, PUT, PATCH, DELETE ; codes 201, 200, 204, 404, 409).
 - **Tests automatisés (JUnit 5)** : `mvn test`. Les tests de pagination, JWT et hachage tournent sans Redis ; ceux des
   repositories (utilisateurs, trajets, réservations, recherche GEO) ont besoin de Redis (`docker compose up -d`) et
   sont ignorés s'il est éteint. Ils utilisent la **base Redis n° 15** : les données de démonstration (base 0) ne sont jamais touchées.
