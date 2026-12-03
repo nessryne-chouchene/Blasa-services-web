@@ -609,7 +609,7 @@ Seuls restent publics l'inscription (\cle{POST /users}), la connexion (\cle{POST
   \item Le mot de passe (8 caract\`eres minimum) n'est jamais stock\'e en clair : seul un \textbf{hachage PBKDF2} avec un sel al\'eatoire et 120\,000 it\'erations est enregistr\'e. Il n'est jamais renvoy\'e par l'API.
   \item L'email sert d'identifiant : il reste \textbf{unique}, \`a l'inscription comme \`a la modification (409 sinon).
   \item Les adresses email des autres utilisateurs sont masqu\'ees, y compris dans le mode technique.
-  \item \textbf{HTTPS} est disponible en option (certificat PKCS12, port 8443).
+  \item \textbf{HTTPS} est disponible en option : \texttt{start.ps1 -Https} cr\'ee un certificat auto-sign\'e (PKCS12) au premier lancement et sert l'application sur le port 8443.
 \end{itemize}
 
 \subsection{Pagination}
@@ -656,27 +656,28 @@ Un bouton \og Mode technique \fg{} ouvre un panneau qui montre, pour chaque acti
 \section{Tests et validation}
 
 \subsection{Collection Postman}
-Nous avons \'ecrit une collection Postman de \textbf{24 requ\^etes}, ordonn\'ees pour s'encha\^iner. Chaque requ\^ete contient un test qui v\'erifie le code de r\'eponse attendu, et sauvegarde les identifiants cr\'e\'es (variables \texttt{userId} et \texttt{rideId}) pour la suite. Le \emph{Collection Runner} ex\'ecute le tout d'un clic.
+Nous avons \'ecrit une collection Postman de \textbf{48 requ\^etes}, ordonn\'ees pour s'encha\^iner. Elle cr\'ee un passager et un conducteur, r\'ecup\`ere leurs jetons JWT, puis supprime ses donn\'ees. Chaque requ\^ete v\'erifie le code de r\'eponse attendu et, quand c'est utile, le contenu de la r\'eponse. Le \emph{Collection Runner} ex\'ecute le tout d'un clic.
 
 \begin{table}[htbp]\centering
-\begin{tabularx}{\textwidth}{@{}L{4.3cm}L{1.5cm}X@{}}
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}L{1.5cm}X@{}}
 \toprule
-\textbf{Dossier} & \textbf{Requ\^etes} & \textbf{Codes v\'erifi\'es}\\
+\textbf{Dossier} & \textbf{Requ\^etes} & \textbf{Ce qui est v\'erifi\'e}\\
 \midrule
-1. Utilisateurs & 6 & 201, 200, 200, 200, 400, 404\\
-2. Trajets & 7 & 201, 200, 200, 200, 200, 200, 400\\
+1. Utilisateurs & 9 & les cinq m\'ethodes ; 201, 200, 400, 404\\
+2. Trajets & 7 & cr\'eation, recherche, modification ; 201, 200, 400\\
 3. R\'eservations & 4 & 201, 409, 204, 404\\
-4. Notes et statistiques & 4 & 201, 400, 200, 200\\
-5. Nettoyage & 3 & 204, 204, 404\\
+4. Notes et statistiques & 4 & 201, 400, 200\\
+5. Pagination & 6 & \texttt{page}, \texttt{size}, en-t\^etes ; 200, 400\\
+6. S\'ecurit\'e et r\^oles & 14 & 401, 403, 400, 409, 200\\
+7. Nettoyage & 4 & 204, 401\\
 \midrule
-\textbf{Total} & \textbf{24} & \\
+\textbf{Total} & \textbf{48} & \\
 \bottomrule
 \end{tabularx}
 \caption{Contenu de la collection Postman.}
 \end{table}
 
-La collection se lance sur l'API ouverte (\texttt{start.ps1 -Open}). \textbf{R\'esultat :} les 24 requ\^etes renvoient le code attendu.
-
+La collection fonctionne avec la connexion obligatoire (\texttt{start.ps1}) comme avec l'API ouverte (\texttt{start.ps1 -Open}) ; dans ce second cas, les 9 requ\^etes propres \`a la connexion sont ignor\'ees. \textbf{R\'esultat :} toutes les requ\^etes ex\'ecut\'ees renvoient le r\'esultat attendu, dans les deux modes.
 
 \subsection{Tests automatis\'es (JUnit)}
 La commande \texttt{mvn test} ex\'ecute \textbf{44 tests}, tous r\'eussis : r\^oles (4), utilisateurs (10) et trajets (11) dans Redis, jeton JWT (8), hachage (4) et pagination (7). Les tests qui utilisent Redis travaillent sur la base num\'ero 15, pour ne pas toucher aux donn\'ees de d\'emonstration.
@@ -707,7 +708,7 @@ Au-del\`a du cas nominal, nous avons v\'erifi\'e les cas d'erreur de chaque verb
 
 % =============================== 10. CONCLUSION =======================
 \section{Conclusion}
-Nous avons con\c cu et r\'ealis\'e une API REST compl\`ete pour Blasa, avec Jersey. Elle expose 19 op\'erations organis\'ees en ressources, utilise les cinq m\'ethodes HTTP et renvoie des codes de r\'eponse pr\'ecis, dont le 409 pour les conflits d'\'etat. Elle est prot\'eg\'ee par un jeton JWT et des r\^oles, pagin\'ee et document\'ee avec OpenAPI. Une annotation \texttt{@PATCH} personnalis\'ee comble un manque de JAX-RS. Le tout est d\'emontrable de deux fa\c cons compl\'ementaires : une interface web grand public, et une collection Postman de 24 tests.
+Nous avons con\c cu et r\'ealis\'e une API REST compl\`ete pour Blasa, avec Jersey. Elle expose 19 op\'erations organis\'ees en ressources, utilise les cinq m\'ethodes HTTP et renvoie des codes de r\'eponse pr\'ecis, dont le 409 pour les conflits d'\'etat. Elle est prot\'eg\'ee par un jeton JWT et des r\^oles, pagin\'ee et document\'ee avec OpenAPI. Une annotation \texttt{@PATCH} personnalis\'ee comble un manque de JAX-RS. Le tout est d\'emontrable de deux fa\c cons compl\'ementaires : une interface web grand public, et une collection Postman de 48 requ\^etes.
 
 Ce projet nous a appris \`a penser une API \`a partir de ses ressources, \`a distinguer clairement \texttt{PUT} et \texttt{PATCH}, et \`a choisir le code de r\'eponse qui dit la v\'erit\'e sur ce qui s'est pass\'e. Associ\'e \`a la base Redis d\'ecrite dans le rapport NoSQL, il forme une application compl\`ete.
 
@@ -751,7 +752,8 @@ Pr\'erequis : Docker Desktop, JDK 21 et Maven. Depuis le dossier du projet :
 \begin{lstlisting}
 .\start.ps1            # demarre Redis, charge les donnees, lance l'API
 .\start.ps1 -Reset     # repart de donnees de demonstration neuves
-.\start.ps1 -Open      # API ouverte, sans connexion (Postman)
+.\start.ps1 -Open      # API ouverte, sans connexion
+.\start.ps1 -Https     # HTTPS : https://localhost:8443
 mvn test               # tests automatises
 \end{lstlisting}
 L'application est ensuite disponible sur \url{http://localhost:8080/} et l'API sur \url{http://localhost:8080/api}. Pour Postman, importer le fichier \texttt{postman/blasa.postman\_collection.json}.
