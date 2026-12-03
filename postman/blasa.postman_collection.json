@@ -2147,7 +2147,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Code 200 attendu\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Email des autres masque, le sien visible\", function () { const users = pm.response.json(); const other = users.find(function (u) { return String(u.id) === pm.collectionVariables.get(\"driverId\"); }); const me = users.find(function (u) { return String(u.id) === pm.collectionVariables.get(\"userId\"); }); pm.expect(other).to.exist; pm.expect(other.email).to.not.be.ok; pm.expect(me.email).to.equal(pm.collectionVariables.get(\"passengerEmail\")); });"
+                  "pm.test(\"Email des autres masque, le sien visible\", function () { const users = pm.response.json(); const other = users.find(function (u) { return String(u.id) === String(pm.collectionVariables.get(\"driverId\")); }); const me = users.find(function (u) { return String(u.id) === String(pm.collectionVariables.get(\"userId\")); }); pm.expect(other).to.exist; pm.expect(other.email).to.not.be.ok; pm.expect(me.email).to.equal(pm.collectionVariables.get(\"passengerEmail\")); });"
                 ]
               }
             }
