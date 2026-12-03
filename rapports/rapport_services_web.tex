@@ -615,8 +615,12 @@ Seuls restent publics l'inscription (\cle{POST /users}), la connexion (\cle{POST
 \subsection{Pagination}
 \cle{GET /users} et \cle{GET /rides} acceptent \texttt{page} (\`a partir de 1) et \texttt{size} (20 par d\'efaut, 100 au maximum). La r\'eponse reste un tableau JSON ; le total est donn\'e dans les en-t\^etes \cle{X-Total-Count}, \cle{X-Total-Pages}, \cle{X-Page} et \cle{X-Page-Size}. Sans ces param\`etres, la liste compl\`ete est renvoy\'ee ; une valeur invalide donne 400.
 
+\capture{ui-connexion}{Inscription : choix du r\^ole passager ou conducteur.}
+
 \subsection{Documentation OpenAPI}
 L'API est d\'ecrite dans un fichier \texttt{openapi.yaml}. La page \url{http://localhost:8080/docs.html} (Swagger UI) l'affiche et permet d'essayer chaque route depuis le navigateur ; c'est l'\'equivalent, pour REST, du r\^ole descriptif que joue WSDL pour SOAP.
+
+\capture{ui-swagger}{Documentation interactive de l'API (Swagger UI).}
 
 % =============================== 8. INTERFACE =========================
 \section{Interface web}
@@ -673,7 +677,6 @@ Nous avons \'ecrit une collection Postman de \textbf{24 requ\^etes}, ordonn\'ees
 
 La collection se lance sur l'API ouverte (\texttt{start.ps1 -Open}). \textbf{R\'esultat :} les 24 requ\^etes renvoient le code attendu.
 
-\capture{postman-runner}{R\'esultat du Collection Runner de Postman : 24 tests r\'eussis.}
 
 \subsection{Tests automatis\'es (JUnit)}
 La commande \texttt{mvn test} ex\'ecute \textbf{44 tests}, tous r\'eussis : r\^oles (4), utilisateurs (10) et trajets (11) dans Redis, jeton JWT (8), hachage (4) et pagination (7). Les tests qui utilisent Redis travaillent sur la base num\'ero 15, pour ne pas toucher aux donn\'ees de d\'emonstration.
